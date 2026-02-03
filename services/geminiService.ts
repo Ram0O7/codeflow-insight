@@ -161,7 +161,61 @@ export const generateContent = async (
     const textResponse = response.text;
     if (!textResponse) throw new Error("No response from AI");
 
-    const parsed: any = JSON.parse(textResponse);
+    // Try to parse JSON robustly (AI may add incidental text). Attempt direct parse, then extract JSON-looking substring.
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(textResponse);
+    } catch (e) {
+      const match = textResponse.match(/\{[\s\S]*\}\s*$/);
+      if (match) {
+        try {
+          parsed = JSON.parse(match[0]);
+        } catch (e2) {
+          throw new Error('Failed to parse AI JSON response');
+        }
+      } else {
+        throw new Error('Failed to parse AI JSON response');
+      }
+    }
+
+    // Helper: sanitize mermaid output and normalize node IDs
+    const sanitizeMermaid = (m: string) => {
+      if (!m) return { mermaid: '', idMap: {} };
+      let s = m.replace(/```mermaid|```/g, '').trim();
+
+      // Ensure a graph header exists. Common valid starters: graph, flowchart, sequenceDiagram, stateDiagram
+      if (!/^\s*(graph|flowchart|sequenceDiagram|stateDiagram)/i.test(s)) {
+        s = 'graph TD\n' + s;
+      }
+
+      // Ensure node labels inside square brackets are double-quoted and properly escaped
+      // Handle labels with embedded quotes and brackets (e.g., arr["x"] -> arr (x))
+      // This regex repeatedly matches and fixes labels, handling nested brackets
+      s = s.replace(/([A-Za-z0-9_]+)\s*\[\s*(["\']?)([^\[\]]*?)\2\s*\]/g, (_m, id, _quote, content) => {
+        // Strip outer quotes if present, trim
+        let clean = content.trim();
+        // Replace inner brackets with parentheses to avoid parser confusion
+        clean = clean.replace(/[\[\]]/g, '()');
+        // Escape any remaining double quotes by converting to single quotes
+        clean = clean.replace(/"/g, "'");
+        // Return with proper double-quote wrapping
+        return `${id}["${clean}"]`;
+      });
+
+      // Normalize node IDs to alphanumeric+underscore and return mapping of replacements
+      const idMap: Record<string, string> = {};
+      s = s.replace(/\b([A-Za-z0-9\-:.]+)\b(?=\s*\[|\s*\(|\s*--|\s*->|\s*<-|:\s|\s*\[")/g, (m) => {
+        if (/^[A-Za-z0-9_]+$/.test(m)) return m;
+        const cleaned = m.replace(/[^A-Za-z0-9_]/g, '_');
+        idMap[m] = cleaned;
+        return cleaned;
+      });
+
+      return { mermaid: s, idMap };
+    };
+
+    // Validate parsed structure minimally
+    if (typeof parsed !== 'object' || parsed === null) throw new Error('Unexpected AI response format');
 
     if (!parsed.valid) {
       return {
@@ -174,13 +228,41 @@ export const generateContent = async (
       };
     }
 
+    // Sanitize mermaid
+    const rawMermaid = (parsed.mermaid || '').replace(/```mermaid|```/g, '').trim();
+    const { mermaid: cleanedMermaid, idMap } = sanitizeMermaid(rawMermaid);
+
+    // Normalize nodeMapping to match cleaned IDs when possible
+    let normalizedNodeMapping: any[] = [];
+    if (Array.isArray(parsed.nodeMapping)) {
+      normalizedNodeMapping = parsed.nodeMapping.map((m: any) => {
+        const orig = String(m.nodeId || '');
+        const cleaned = idMap[orig] || orig.replace(/[^A-Za-z0-9_]/g, '_');
+        return { nodeId: cleaned, lines: Array.isArray(m.lines) ? m.lines : [] };
+      });
+    }
+
+    // Final sanity: if mermaid is empty or invalid-looking, surface an error
+    if (!cleanedMermaid || cleanedMermaid.length < 5) {
+      return {
+        valid: false,
+        explanation: parsed.explanation || '',
+        pseudocode: parsed.pseudocode || '',
+        mermaid: '',
+        codeVariations: Array.isArray(parsed.codeVariations) ? parsed.codeVariations : [],
+        nodeMapping: normalizedNodeMapping,
+        healthCheck: parsed.healthCheck,
+        error: 'AI produced an empty or invalid Mermaid diagram. Try simplifying the input.'
+      };
+    }
+
     return {
       valid: true,
       explanation: parsed.explanation,
       pseudocode: parsed.pseudocode,
-      mermaid: parsed.mermaid.replace(/```mermaid|```/g, '').trim(),
+      mermaid: cleanedMermaid,
       codeVariations: Array.isArray(parsed.codeVariations) ? parsed.codeVariations : [],
-      nodeMapping: Array.isArray(parsed.nodeMapping) ? parsed.nodeMapping : [],
+      nodeMapping: normalizedNodeMapping,
       healthCheck: parsed.healthCheck
     };
 
@@ -216,15 +298,25 @@ export const createChatSession = (context: { codeVariations: any[], explanation:
       - Use Markdown for code blocks.
     `;
   
-    return ai.chats.create({
-      model: 'gemini-3-flash-preview',
-      config: {
-        systemInstruction,
-      },
-    });
+    try {
+      return ai.chats.create({
+        model: 'gemini-3-flash-preview',
+        config: {
+          systemInstruction,
+        },
+      });
+    } catch (e) {
+      console.error('Failed to create chat session', e);
+      throw new Error('Failed to initialize chat session');
+    }
 };
   
 export const sendChatMessage = async (chat: Chat, message: string): Promise<string> => {
-    const response = await chat.sendMessage({ message });
-    return response.text || "";
+    try {
+      const response = await chat.sendMessage({ message });
+      return response.text || "";
+    } catch (e) {
+      console.error('Chat send error', e);
+      return 'Sorry, I could not process that message right now.';
+    }
 };

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import mermaid from 'mermaid';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, RotateCcw, Download, Activity } from 'lucide-react';
 
@@ -9,6 +8,7 @@ interface FlowchartPanelProps {
   isDarkMode: boolean;
   activeNodeId?: string | null;
   onNodeClick?: (nodeId: string) => void;
+  downloadName?: string;
 }
 
 const FlowchartPanel: React.FC<FlowchartPanelProps> = ({ 
@@ -16,11 +16,13 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
   loading, 
   isDarkMode,
   activeNodeId,
-  onNodeClick
+  onNodeClick,
+  downloadName
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgContent, setSvgContent] = useState<string>('');
   const [renderError, setRenderError] = useState<boolean>(false);
+  const [renderErrorMessage, setRenderErrorMessage] = useState<string | null>(null);
 
   // Initialize and render whenever chart definition or theme changes
   useEffect(() => {
@@ -29,21 +31,25 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
       
       setRenderError(false);
       
-      // Re-initialize mermaid with correct theme
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: isDarkMode ? 'dark' : 'default',
-        securityLevel: 'loose',
-        fontFamily: 'JetBrains Mono',
-        flowchart: {
-            useMaxWidth: false, // CRITICAL: Prevent mermaid from restricting width
-            htmlLabels: true,
-        }
-      });
-
+      // Dynamically import mermaid to keep it out of the main bundle
       try {
+        const mermaidModule: any = await import('mermaid');
+        const _mermaid = mermaidModule && mermaidModule.default ? mermaidModule.default : mermaidModule;
+
+        // Re-initialize mermaid with correct theme
+        _mermaid.initialize({
+          startOnLoad: false,
+          theme: isDarkMode ? 'dark' : 'default',
+          securityLevel: 'loose',
+          fontFamily: 'JetBrains Mono',
+          flowchart: {
+              useMaxWidth: false,
+              htmlLabels: true,
+          }
+        });
+
         const id = `mermaid-${Date.now()}`;
-        const { svg } = await mermaid.render(id, chartDefinition);
+        const { svg } = await _mermaid.render(id, chartDefinition);
         
         // Parse the SVG string to modify attributes
         const parser = new DOMParser();
@@ -60,9 +66,10 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
         svgElement.style.maxWidth = 'none';
 
         setSvgContent(svgElement.outerHTML);
-      } catch (err) {
+      } catch (err: any) {
         console.error("Mermaid Render Error", err);
         setRenderError(true);
+        setRenderErrorMessage(err && err.message ? String(err.message) : String(err));
       }
     };
 
@@ -132,7 +139,12 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'codeflow-diagram.svg';
+    
+    // Generate contextual filename with timestamp
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-'); // YYYY-MM-DD_HH-mm-ss
+    const baseFileName = downloadName ? downloadName.replace(/[^a-zA-Z0-9_-]/g, '_') : 'flowchart';
+    link.download = `${baseFileName}_${timestamp}.svg`;
+    
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -161,8 +173,11 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
   if (renderError) {
     return (
       <div className="flex flex-col items-center justify-center h-full bg-slate-50 dark:bg-slate-900 text-red-500 dark:text-red-400 p-8 transition-colors">
-        <p>Failed to render flowchart visualization.</p>
+        <p className="font-semibold">Failed to render flowchart visualization.</p>
         <p className="text-xs mt-2 text-slate-500">The structure was too complex or invalid.</p>
+        {renderErrorMessage && (
+          <pre className="mt-3 bg-white/60 dark:bg-slate-800/60 text-xs text-left p-3 rounded max-w-full overflow-auto text-red-600 dark:text-red-300">{renderErrorMessage}</pre>
+        )}
       </div>
     );
   }

@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Activity, Layers, Zap, Moon, Sun, History as HistoryIcon } from 'lucide-react';
 import InputPanel from './components/InputPanel';
 import ResultPanel from './components/ResultPanel';
-import FlowchartPanel from './components/FlowchartPanel';
+const FlowchartPanel = lazy(() => import('./components/FlowchartPanel'));
 import HistorySidebar from './components/HistorySidebar';
 import { AppMode, AnalysisResult, HistoryItem } from './types';
 import { generateContent } from './services/geminiService';
@@ -32,7 +32,15 @@ function App() {
     if (!process.env.API_KEY) {
       setError("Critical: API_KEY is missing from environment. Please allow camera/mic or provide key via metadata if simulating.");
     }
-    setHistoryItems(getHistory());
+
+    (async () => {
+      try {
+        const h = await getHistory();
+        setHistoryItems(h);
+      } catch (e) {
+        console.error('Failed to load history', e);
+      }
+    })();
   }, []);
 
   const handleAnalyze = async (inputOverride?: string) => {
@@ -50,12 +58,12 @@ function App() {
     if (cached) {
       setResult(cached);
       setLoading(false);
-      // Even if cached, we might want to bump it to top of history if it's not already there? 
-      // For now, let's strictly add to history only on fresh generation or manual explicit action.
-      // But typically "using" a cached item should probably make it "recent".
-      // Let's add it to history to ensure it appears in the sidebar.
-      const updated = addToHistory(textToAnalyze, mode, cached);
-      setHistoryItems(updated);
+      try {
+        const updated = await addToHistory(textToAnalyze, mode, cached);
+        setHistoryItems(updated);
+      } catch (e) {
+        console.error('Failed to update history after cached result', e);
+      }
       return;
     }
 
@@ -69,8 +77,12 @@ function App() {
       } else {
         setResult(data);
         setCachedResult(textToAnalyze, mode, data);
-        const updated = addToHistory(textToAnalyze, mode, data);
-        setHistoryItems(updated);
+        try {
+          const updated = await addToHistory(textToAnalyze, mode, data);
+          setHistoryItems(updated);
+        } catch (e) {
+          console.error('Failed to add to history', e);
+        }
       }
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");
@@ -109,15 +121,15 @@ function App() {
       setHighlightedLines([]);
   };
 
-  const handleClearHistory = () => {
-      clearHistory();
+    const handleClearHistory = async () => {
+      await clearHistory();
       setHistoryItems([]);
-  };
+    };
 
-  const handleDeleteHistoryItem = (id: string) => {
-      const updated = deleteHistoryItem(id);
+    const handleDeleteHistoryItem = async (id: string) => {
+      const updated = await deleteHistoryItem(id);
       setHistoryItems(updated);
-  };
+    };
 
   // --- Interaction Handlers ---
 
@@ -270,13 +282,20 @@ function App() {
 
           {/* Panel 3: Visual Flowchart */}
           <div className="md:col-span-4 lg:col-span-5 h-[60vh] md:h-full overflow-hidden bg-slate-100 dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800">
-            <FlowchartPanel 
-              chartDefinition={result?.mermaid || ''} 
-              loading={loading}
-              isDarkMode={isDarkMode}
-              activeNodeId={activeNodeId}
-              onNodeClick={handleNodeClick}
-            />
+            <Suspense fallback={
+              <div className="flex items-center justify-center h-full">
+                <div className="text-sm text-slate-400">Loading diagram...</div>
+              </div>
+            }>
+              <FlowchartPanel 
+                chartDefinition={result?.mermaid || ''} 
+                loading={loading}
+                isDarkMode={isDarkMode}
+                activeNodeId={activeNodeId}
+                onNodeClick={handleNodeClick}
+                downloadName={`${mode}_analysis`}
+              />
+            </Suspense>
           </div>
 
         </main>

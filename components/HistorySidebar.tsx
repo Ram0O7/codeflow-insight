@@ -7,8 +7,8 @@ interface HistorySidebarProps {
   onClose: () => void;
   historyItems: HistoryItem[];
   onSelect: (item: HistoryItem) => void;
-  onClear: () => void;
-  onDelete: (id: string) => void;
+    onClear: () => void | Promise<void>;
+    onDelete: (id: string) => void | Promise<void>;
 }
 
 const HistorySidebar: React.FC<HistorySidebarProps> = ({ 
