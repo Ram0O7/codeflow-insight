@@ -35,12 +35,31 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
         theme: isDarkMode ? 'dark' : 'default',
         securityLevel: 'loose',
         fontFamily: 'JetBrains Mono',
+        flowchart: {
+            useMaxWidth: false, // CRITICAL: Prevent mermaid from restricting width
+            htmlLabels: true,
+        }
       });
 
       try {
         const id = `mermaid-${Date.now()}`;
         const { svg } = await mermaid.render(id, chartDefinition);
-        setSvgContent(svg);
+        
+        // Parse the SVG string to modify attributes
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(svg, 'image/svg+xml');
+        const svgElement = doc.documentElement;
+
+        // CRITICAL FIX: Remove fixed dimensions to allow scaling to container
+        svgElement.removeAttribute('width');
+        svgElement.removeAttribute('height');
+        
+        // Force full size via styles
+        svgElement.style.width = '500px';
+        svgElement.style.height = '600px';
+        svgElement.style.maxWidth = 'none';
+
+        setSvgContent(svgElement.outerHTML);
       } catch (err) {
         console.error("Mermaid Render Error", err);
         setRenderError(true);
@@ -68,41 +87,27 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
     // 2. Attach Click Listeners to Nodes
     const nodes = svgElement.querySelectorAll('.node');
     nodes.forEach((node) => {
-        // Use logic to extract ID. Usually mermaid ids are 'flowchart-{id}-{actual_id}'
-        // We set cursor pointer to indicate interactivity
         (node as HTMLElement).style.cursor = 'pointer';
         
-        // Remove old listeners to prevent dupes (naive approach, but functional for react re-renders)
         const newClone = node.cloneNode(true);
         node.parentNode?.replaceChild(newClone, node);
         
         newClone.addEventListener('click', (e) => {
             e.stopPropagation();
-            // Try to parse the ID from the element ID or internal text if needed
-            // The ID usually ends with the node ID from the graph definition
             const elementId = (newClone as Element).id; 
-            // format is usually: flowchart-{nodeId}-{random}
-            // But relying on fuzzy match is better:
-            // We need to return an ID that the parent can map back to code.
-            
-            // Heuristic: Extract the part between 'flowchart-' and the next '-'? 
-            // Or often the mapping ID is encoded in the 'id' attribute of the group.
-            // Example id: "flowchart-N1-23" where N1 is the node ID.
             const parts = elementId.split('-');
             if (parts.length >= 2) {
-                // The second part is usually the node ID (e.g. N1)
                 const nodeId = parts[1]; 
                 if (onNodeClick) onNodeClick(nodeId);
             }
         });
     });
 
-    // 3. Re-select nodes after clone (since references changed) and Apply Highlight if activeNodeId exists
+    // 3. Re-select nodes and Apply Highlight
     if (activeNodeId) {
         const currentNodes = svgElement.querySelectorAll('.node');
         currentNodes.forEach(node => {
             if (node.id.includes(`-${activeNodeId}-`)) {
-                 // Add visual highlight
                  const rect = node.querySelector('rect') || node.querySelector('circle') || node.querySelector('polygon');
                  if (rect) {
                      rect.style.stroke = isDarkMode ? '#38bdf8' : '#0ea5e9'; // brand-500
@@ -121,10 +126,7 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
     const svgElement = containerRef.current.querySelector('svg');
     if (!svgElement) return;
 
-    // Clone to ensure we don't break the view
     const clonedSvg = svgElement.cloneNode(true) as SVGElement;
-    
-    // Serialize
     const svgData = new XMLSerializer().serializeToString(clonedSvg);
     const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -180,11 +182,12 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
       <div className="flex-1 w-full h-full overflow-hidden">
         <TransformWrapper
           initialScale={1}
-          minScale={0.5}
-          maxScale={4}
-          centerOnInit
+          minScale={0.1}
+          maxScale={8}
+          centerOnInit={true}
           wheel={{ step: 0.1 }}
           limitToBounds={false}
+          panning={{ velocityDisabled: true }}
         >
           {({ zoomIn, zoomOut, resetTransform }) => (
             <>
@@ -200,7 +203,7 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
               >
                 <div 
                   ref={containerRef}
-                  className="w-full h-full flex items-center justify-center p-8"
+                  className="w-full h-full flex items-center justify-center"
                   dangerouslySetInnerHTML={{ __html: svgContent }}
                 />
               </TransformComponent>
