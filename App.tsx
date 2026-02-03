@@ -258,6 +258,11 @@ function App() {
                 activeNodeId={activeNodeId}
                 onNodeClick={handleNodeClick}
                 downloadName={`${mode}_analysis`}
+                code={result?.codeVariations[0]?.code || ''}
+                codeVariations={result?.codeVariations || []}
+                edgeCases={result?.healthCheck?.edgeCases || []}
+                nodeMapping={result?.nodeMapping || []}
+                showSimulation={true}
               />
             </Suspense>
           </div>

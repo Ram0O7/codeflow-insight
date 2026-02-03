@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, RotateCcw, Download, Activity } from 'lucide-react';
+import SimulationControls from './SimulationControls';
+import StateInspector from './StateInspector';
+import ExecutionTimeline from './ExecutionTimeline';
+import InputSelector from './InputSelector';
+import { useSimulationStore } from '../store/simulationStore';
+import { EdgeCase } from '../types';
 
 interface FlowchartPanelProps {
   chartDefinition: string;
@@ -9,6 +15,11 @@ interface FlowchartPanelProps {
   activeNodeId?: string | null;
   onNodeClick?: (nodeId: string) => void;
   downloadName?: string;
+  code?: string;
+  codeVariations?: any[];
+  edgeCases?: EdgeCase[];
+  nodeMapping?: any[];
+  showSimulation?: boolean;
 }
 
 const FlowchartPanel: React.FC<FlowchartPanelProps> = ({ 
@@ -17,12 +28,20 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
   isDarkMode,
   activeNodeId,
   onNodeClick,
-  downloadName
+  downloadName,
+  code = '',
+  codeVariations = [],
+  edgeCases = [],
+  nodeMapping = [],
+  showSimulation = true,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgContent, setSvgContent] = useState<string>('');
   const [renderError, setRenderError] = useState<boolean>(false);
   const [renderErrorMessage, setRenderErrorMessage] = useState<string | null>(null);
+  const [showStateInspector, setShowStateInspector] = useState(false);
+
+  const { trace, currentStep } = useSimulationStore();
 
   // Initialize and render whenever chart definition or theme changes
   useEffect(() => {
@@ -184,48 +203,107 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
 
   return (
     <div className="h-full w-full bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden relative group transition-colors">
-      <div className="absolute top-4 right-4 z-10 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-         <button 
-            onClick={handleDownload}
-            className={buttonClass}
-            title="Download SVG"
-          >
-            <Download size={20} />
-          </button>
-      </div>
-
-      <div className="flex-1 w-full h-full overflow-hidden">
-        <TransformWrapper
-          initialScale={1}
-          minScale={0.1}
-          maxScale={8}
-          centerOnInit={true}
-          wheel={{ step: 0.1 }}
-          limitToBounds={false}
-          panning={{ velocityDisabled: true }}
-        >
-          {({ zoomIn, zoomOut, resetTransform }) => (
-            <>
-              <div className="absolute bottom-4 right-4 z-10 flex gap-2">
-                 <button onClick={() => zoomIn()} className={buttonClass}><ZoomIn size={20} /></button>
-                 <button onClick={() => zoomOut()} className={buttonClass}><ZoomOut size={20} /></button>
-                 <button onClick={() => resetTransform()} className={buttonClass}><RotateCcw size={20} /></button>
-              </div>
-
-              <TransformComponent 
-                wrapperClass="w-full h-full !bg-transparent" 
-                contentClass="w-full h-full min-h-full min-w-full flex items-center justify-center pointer-events-auto"
+      {/* Simulation Mode Layout */}
+      {showSimulation && trace && (
+        <div className="grid grid-cols-12 h-full gap-0 overflow-hidden">
+          {/* Main Flowchart - 8 cols */}
+          <div className="col-span-8 flex flex-col overflow-hidden border-r border-slate-200 dark:border-slate-800">
+            <SimulationControls disabled={loading} />
+            
+            <div className="flex-1 w-full overflow-hidden">
+              <TransformWrapper
+                initialScale={1}
+                minScale={0.1}
+                maxScale={8}
+                centerOnInit={true}
+                wheel={{ step: 0.1 }}
+                limitToBounds={false}
+                panning={{ velocityDisabled: true }}
               >
-                <div 
-                  ref={containerRef}
-                  className="w-full h-full flex items-center justify-center"
-                  dangerouslySetInnerHTML={{ __html: svgContent }}
-                />
-              </TransformComponent>
-            </>
-          )}
-        </TransformWrapper>
-      </div>
+                {({ zoomIn, zoomOut, resetTransform }) => (
+                  <>
+                    <div className="absolute bottom-4 right-4 z-10 flex gap-2">
+                      <button onClick={() => zoomIn()} className={buttonClass}><ZoomIn size={20} /></button>
+                      <button onClick={() => zoomOut()} className={buttonClass}><ZoomOut size={20} /></button>
+                      <button onClick={() => resetTransform()} className={buttonClass}><RotateCcw size={20} /></button>
+                    </div>
+
+                    <TransformComponent 
+                      wrapperClass="w-full h-full !bg-transparent" 
+                      contentClass="w-full h-full min-h-full min-w-full flex items-center justify-center pointer-events-auto"
+                    >
+                      <div 
+                        ref={containerRef}
+                        className="w-full h-full flex items-center justify-center"
+                        dangerouslySetInnerHTML={{ __html: svgContent }}
+                      />
+                    </TransformComponent>
+                  </>
+                )}
+              </TransformWrapper>
+            </div>
+
+            <InputSelector 
+              code={code}
+              codeVariations={codeVariations}
+              edgeCases={edgeCases}
+              nodeMapping={nodeMapping}
+              isDarkMode={isDarkMode}
+            />
+          </div>
+
+          {/* State Inspector - 4 cols */}
+          <StateInspector isDarkMode={isDarkMode} />
+        </div>
+      )}
+
+      {/* Standard Flowchart Mode (No Simulation) */}
+      {!showSimulation || !trace && (
+        <>
+          <div className="absolute top-4 right-4 z-10 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button 
+              onClick={handleDownload}
+              className={buttonClass}
+              title="Download SVG"
+            >
+              <Download size={20} />
+            </button>
+          </div>
+
+          <div className="flex-1 w-full h-full overflow-hidden">
+            <TransformWrapper
+              initialScale={1}
+              minScale={0.1}
+              maxScale={8}
+              centerOnInit={true}
+              wheel={{ step: 0.1 }}
+              limitToBounds={false}
+              panning={{ velocityDisabled: true }}
+            >
+              {({ zoomIn, zoomOut, resetTransform }) => (
+                <>
+                  <div className="absolute bottom-4 right-4 z-10 flex gap-2">
+                    <button onClick={() => zoomIn()} className={buttonClass}><ZoomIn size={20} /></button>
+                    <button onClick={() => zoomOut()} className={buttonClass}><ZoomOut size={20} /></button>
+                    <button onClick={() => resetTransform()} className={buttonClass}><RotateCcw size={20} /></button>
+                  </div>
+
+                  <TransformComponent 
+                    wrapperClass="w-full h-full !bg-transparent" 
+                    contentClass="w-full h-full min-h-full min-w-full flex items-center justify-center pointer-events-auto"
+                  >
+                    <div 
+                      ref={containerRef}
+                      className="w-full h-full flex items-center justify-center"
+                      dangerouslySetInnerHTML={{ __html: svgContent }}
+                    />
+                  </TransformComponent>
+                </>
+              )}
+            </TransformWrapper>
+          </div>
+        </>
+      )}
     </div>
   );
 };
