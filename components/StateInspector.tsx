@@ -1,16 +1,32 @@
-import React from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, BarChart3, AlertCircle, ArrowRight } from 'lucide-react';
 import { useSimulationStore } from '../store/simulationStore';
+import PerformanceMetricsPanel from './PerformanceMetricsPanel';
+import BreakpointManager from './BreakpointManager';
+import ComparisonView from './ComparisonView';
 
 interface StateInspectorProps {
   isDarkMode?: boolean;
 }
 
+type InspectorTab = 'variables' | 'metrics' | 'breakpoints' | 'comparison';
+
 const StateInspector: React.FC<StateInspectorProps> = ({ isDarkMode = true }) => {
-  const { trace, currentStep } = useSimulationStore();
-  const [expandedVars, setExpandedVars] = React.useState<Set<string>>(
-    new Set()
-  );
+  const { 
+    trace, 
+    currentStep, 
+    breakpoints,
+    addBreakpoint,
+    removeBreakpoint,
+    toggleBreakpoint,
+    comparisonTraces,
+    selectedComparisonIndex,
+    selectComparisonTrace,
+    removeComparisonTrace,
+  } = useSimulationStore();
+
+  const [activeTab, setActiveTab] = useState<InspectorTab>('variables');
+  const [expandedVars, setExpandedVars] = React.useState<Set<string>>(new Set());
 
   if (!trace || currentStep >= trace.steps.length) {
     return (
@@ -101,52 +117,43 @@ const StateInspector: React.FC<StateInspectorProps> = ({ isDarkMode = true }) =>
     return <span>{String(value)}</span>;
   };
 
-  return (
-    <div className="h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800">
-      <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          State Inspector
-        </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Step {currentStep + 1} / {trace.totalSteps}
-        </p>
-      </div>
+  const renderVariablesTab = () => {
+    return (
+      <>
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2">
+          {/* Step info */}
+          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-2 text-xs">
+            <p className="font-mono text-blue-700 dark:text-blue-300">{step.operation}</p>
+            {step.nodeId && (
+              <p className="text-blue-600 dark:text-blue-400 mt-1">
+                Node: <span className="font-semibold">{step.nodeId}</span>
+              </p>
+            )}
+          </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {/* Step info */}
-        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-2">
-          <p className="text-xs font-mono text-blue-700 dark:text-blue-300">
-            {step.operation}
-          </p>
-          {step.nodeId && (
-            <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-              Node: <span className="font-semibold">{step.nodeId}</span>
-            </p>
-          )}
-        </div>
-
-        {/* Variables */}
-        <div className="space-y-1">
+          {/* Variables */}
           {Object.entries(variables)
-            .filter(([name]) => !name.startsWith('_'))
+            .filter(([name]) => !name.startsWith('__'))
             .map(([name, value]) => (
-              <div
-                key={name}
-                className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded p-2"
-              >
+              <div key={name} className="text-xs">
                 <button
                   onClick={() => toggleVariable(name)}
-                  className="w-full flex items-center justify-between text-left"
+                  className={`w-full text-left px-2 py-1 rounded transition-colors flex justify-between items-center ${
+                    isDarkMode
+                      ? 'hover:bg-slate-800'
+                      : 'hover:bg-slate-100'
+                  }`}
                 >
-                  <span className="flex items-center gap-2 text-xs">
-                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  <span className="font-mono">
+                    <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
                       {name}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400">
+                    {' = '}
+                    <span className={isDarkMode ? 'text-blue-400' : 'text-blue-600'}>
                       {formatValue(value)}
                     </span>
                   </span>
-                  {typeof value === 'object' && (
+                  {typeof value === 'object' && value !== null && (
                     <span className="text-slate-400">
                       {expandedVars.has(name) ? (
                         <ChevronUp size={16} />
@@ -158,28 +165,155 @@ const StateInspector: React.FC<StateInspectorProps> = ({ isDarkMode = true }) =>
                 </button>
 
                 {expandedVars.has(name) && typeof value === 'object' && (
-                  <div className="mt-2 text-xs">{renderValue(value)}</div>
+                  <div className="mt-2 text-xs ml-2">{renderValue(value)}</div>
                 )}
               </div>
             ))}
+
+          {Object.entries(variables).filter(([name]) => !name.startsWith('__')).length === 0 && (
+            <p className="text-xs text-slate-400 italic text-center py-4">No variables captured</p>
+          )}
         </div>
 
-        {Object.keys(variables).length === 0 && (
-          <p className="text-xs text-slate-400 italic">No variables captured</p>
+        {/* Return value */}
+        {variables.__result !== undefined && (
+          <div className={`p-3 border-t ${isDarkMode ? 'border-slate-700 bg-green-900/20' : 'border-slate-200 bg-green-50'}`}>
+            <p className={`text-xs font-semibold ${isDarkMode ? 'text-green-300' : 'text-green-700'} mb-1`}>
+              Return Value:
+            </p>
+            <div className={`text-xs font-mono p-2 rounded border overflow-x-auto max-h-16 ${
+              isDarkMode 
+                ? 'bg-slate-900 border-green-800 text-green-400' 
+                : 'bg-white border-green-200 text-green-600'
+            }`}>
+              {formatValue(variables.__result)}
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'metrics':
+        return (
+          <PerformanceMetricsPanel
+            metrics={trace.metrics}
+            steps={trace.steps}
+            isDarkMode={isDarkMode || false}
+          />
+        );
+      case 'breakpoints':
+        return (
+          <BreakpointManager
+            breakpoints={breakpoints}
+            onAddBreakpoint={addBreakpoint}
+            onRemoveBreakpoint={removeBreakpoint}
+            onToggleBreakpoint={toggleBreakpoint}
+            isDarkMode={isDarkMode || false}
+            codeLines={trace.code.split('\n').length}
+          />
+        );
+      case 'comparison':
+        return (
+          <ComparisonView
+            traces={comparisonTraces}
+            selectedIndex={selectedComparisonIndex}
+            onSelectTrace={selectComparisonTrace}
+            onRemoveTrace={removeComparisonTrace}
+            isDarkMode={isDarkMode || false}
+          />
+        );
+      case 'variables':
+      default:
+        return renderVariablesTab();
+    }
+  };
+
+  return (
+    <div className={`h-full flex flex-col overflow-hidden ${isDarkMode ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'} border-l border-slate-200 dark:border-slate-800`}>
+      {/* Tabs */}
+      <div className={`flex border-b ${isDarkMode ? 'border-slate-800 bg-slate-800/50' : 'border-slate-200 bg-slate-50/50'} overflow-x-auto shrink-0`}>
+        <button
+          onClick={() => setActiveTab('variables')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            activeTab === 'variables'
+              ? `${isDarkMode ? 'text-brand-400 border-b-2 border-brand-500' : 'text-brand-600 border-b-2 border-brand-500'}`
+              : `${isDarkMode ? 'text-slate-400 hover:text-slate-300' : 'text-slate-600 hover:text-slate-900'}`
+          }`}
+        >
+          <span>Variables</span>
+          <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+            activeTab === 'variables'
+              ? `${isDarkMode ? 'bg-brand-900/30' : 'bg-brand-100'}`
+              : `${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`
+          }`}>
+            {Object.entries(step.variables || {}).filter(([name]) => !name.startsWith('__')).length}
+          </span>
+        </button>
+
+        {trace.metrics && (
+          <button
+            onClick={() => setActiveTab('metrics')}
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+              activeTab === 'metrics'
+                ? `${isDarkMode ? 'text-brand-400 border-b-2 border-brand-500' : 'text-brand-600 border-b-2 border-brand-500'}`
+                : `${isDarkMode ? 'text-slate-400 hover:text-slate-300' : 'text-slate-600 hover:text-slate-900'}`
+            }`}
+          >
+            <BarChart3 size={14} />
+            <span>Metrics</span>
+          </button>
+        )}
+
+        <button
+          onClick={() => setActiveTab('breakpoints')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            activeTab === 'breakpoints'
+              ? `${isDarkMode ? 'text-brand-400 border-b-2 border-brand-500' : 'text-brand-600 border-b-2 border-brand-500'}`
+              : `${isDarkMode ? 'text-slate-400 hover:text-slate-300' : 'text-slate-600 hover:text-slate-900'}`
+          }`}
+        >
+          <AlertCircle size={14} />
+          <span>Breakpoints</span>
+          {breakpoints.length > 0 && (
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+              activeTab === 'breakpoints'
+                ? `${isDarkMode ? 'bg-brand-900/30' : 'bg-brand-100'}`
+                : `${isDarkMode ? 'bg-red-900/30' : 'bg-red-100'}`
+            }`}>
+              {breakpoints.length}
+            </span>
+          )}
+        </button>
+
+        {comparisonTraces.length > 0 && (
+          <button
+            onClick={() => setActiveTab('comparison')}
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+              activeTab === 'comparison'
+                ? `${isDarkMode ? 'text-brand-400 border-b-2 border-brand-500' : 'text-brand-600 border-b-2 border-brand-500'}`
+                : `${isDarkMode ? 'text-slate-400 hover:text-slate-300' : 'text-slate-600 hover:text-slate-900'}`
+            }`}
+          >
+            <ArrowRight size={14} />
+            <span>Compare</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+              activeTab === 'comparison'
+                ? `${isDarkMode ? 'bg-brand-900/30' : 'bg-brand-100'}`
+                : `${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`
+            }`}>
+              {comparisonTraces.length}
+            </span>
+          </button>
         )}
       </div>
 
-      {/* Return value */}
-      {variables.__result !== undefined && (
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-green-50 dark:bg-green-900/20">
-          <p className="text-xs font-semibold text-green-700 dark:text-green-300 mb-1">
-            Return Value:
-          </p>
-          <div className="text-xs font-mono bg-white dark:bg-slate-900 p-2 rounded border border-green-200 dark:border-green-800 text-green-600 dark:text-green-400 overflow-x-auto max-h-16">
-            {formatValue(variables.__result)}
-          </div>
-        </div>
-      )}
+      {/* Tab Content */}
+      <div className={`flex-1 overflow-hidden flex flex-col ${activeTab === 'variables' ? '' : 'overflow-y-auto'}`}>
+        {renderTabContent()}
+      </div>
     </div>
   );
 };
