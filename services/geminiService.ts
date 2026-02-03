@@ -178,31 +178,21 @@ export const generateContent = async (
       }
     }
 
-    // Helper: sanitize mermaid output and normalize node IDs
     const sanitizeMermaid = (m: string) => {
       if (!m) return { mermaid: '', idMap: {} };
       let s = m.replace(/```mermaid|```/g, '').trim();
 
-      // Ensure a graph header exists. Common valid starters: graph, flowchart, sequenceDiagram, stateDiagram
       if (!/^\s*(graph|flowchart|sequenceDiagram|stateDiagram)/i.test(s)) {
         s = 'graph TD\n' + s;
       }
 
-      // Ensure node labels inside square brackets are double-quoted and properly escaped
-      // Handle labels with embedded quotes and brackets (e.g., arr["x"] -> arr (x))
-      // This regex repeatedly matches and fixes labels, handling nested brackets
       s = s.replace(/([A-Za-z0-9_]+)\s*\[\s*(["\']?)([^\[\]]*?)\2\s*\]/g, (_m, id, _quote, content) => {
-        // Strip outer quotes if present, trim
         let clean = content.trim();
-        // Replace inner brackets with parentheses to avoid parser confusion
         clean = clean.replace(/[\[\]]/g, '()');
-        // Escape any remaining double quotes by converting to single quotes
         clean = clean.replace(/"/g, "'");
-        // Return with proper double-quote wrapping
         return `${id}["${clean}"]`;
       });
 
-      // Normalize node IDs to alphanumeric+underscore and return mapping of replacements
       const idMap: Record<string, string> = {};
       s = s.replace(/\b([A-Za-z0-9\-:.]+)\b(?=\s*\[|\s*\(|\s*--|\s*->|\s*<-|:\s|\s*\[")/g, (m) => {
         if (/^[A-Za-z0-9_]+$/.test(m)) return m;
@@ -228,11 +218,9 @@ export const generateContent = async (
       };
     }
 
-    // Sanitize mermaid
     const rawMermaid = (parsed.mermaid || '').replace(/```mermaid|```/g, '').trim();
     const { mermaid: cleanedMermaid, idMap } = sanitizeMermaid(rawMermaid);
 
-    // Normalize nodeMapping to match cleaned IDs when possible
     let normalizedNodeMapping: any[] = [];
     if (Array.isArray(parsed.nodeMapping)) {
       normalizedNodeMapping = parsed.nodeMapping.map((m: any) => {
@@ -242,7 +230,6 @@ export const generateContent = async (
       });
     }
 
-    // Final sanity: if mermaid is empty or invalid-looking, surface an error
     if (!cleanedMermaid || cleanedMermaid.length < 5) {
       return {
         valid: false,

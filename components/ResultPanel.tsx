@@ -14,31 +14,24 @@ interface ResultPanelProps {
 const ResultPanel: React.FC<ResultPanelProps> = ({ result, loading, onAnalyzeVariation }) => {
   const [activeTab, setActiveTab] = useState<'explanation' | 'pseudocode' | 'code' | 'chat' | 'health'>('explanation');
   const [copied, setCopied] = useState(false);
-  
-  // State for code variations tab
   const [activeVariationIndex, setActiveVariationIndex] = useState<number>(0);
-
-  // Chat State
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
   const chatSessionRef = useRef<Chat | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Reset tab selection and init chat when result changes
   useEffect(() => {
     if (result) {
       setActiveTab('explanation');
       setActiveVariationIndex(0);
-      
-      // Initialize Chat Session
       try {
         chatSessionRef.current = createChatSession({
-            codeVariations: result.codeVariations,
-            explanation: result.explanation
+          codeVariations: result.codeVariations,
+          explanation: result.explanation
         });
         setChatMessages([
-            { role: 'model', text: 'I\'m here to help! Ask me anything about the code logic, complexity, or potential improvements.' }
+          { role: 'model', text: 'I\'m here to help! Ask me anything about the code logic, complexity, or potential improvements.' }
         ]);
       } catch (e) {
         console.error("Failed to init chat", e);
@@ -46,10 +39,9 @@ const ResultPanel: React.FC<ResultPanelProps> = ({ result, loading, onAnalyzeVar
     }
   }, [result]);
 
-  // Scroll to bottom of chat
   useEffect(() => {
     if (activeTab === 'chat' && chatEndRef.current) {
-        chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
   }, [chatMessages, activeTab]);
 

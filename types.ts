@@ -50,11 +50,6 @@ export interface AnalysisResult {
   error?: string;
 }
 
-export interface CacheEntry {
-  timestamp: number;
-  data: AnalysisResult;
-}
-
 export interface ChatMessage {
   role: 'user' | 'model';
   text: string;
@@ -67,5 +62,3 @@ export interface HistoryItem {
   input: string;
   result: AnalysisResult;
 }
-
-export type LoadingState = 'idle' | 'analyzing' | 'generating_diagram' | 'complete' | 'error';

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { AppMode } from '../types';
 import { Play, Eraser, Code2, Sparkles } from 'lucide-react';
 import Editor from 'react-simple-code-editor';
@@ -11,8 +11,8 @@ interface InputPanelProps {
   onAnalyze: () => void;
   isLoading: boolean;
   isDarkMode: boolean;
-  highlightedLines?: number[]; // New prop for lines to highlight
-  onLineSelect?: (lineNumber: number) => void; // New prop to notify parent of cursor change
+  highlightedLines?: number[];
+  onLineSelect?: (lineNumber: number) => void;
 }
 
 const InputPanel: React.FC<InputPanelProps> = ({ 
@@ -25,9 +25,7 @@ const InputPanel: React.FC<InputPanelProps> = ({
   highlightedLines = [],
   onLineSelect
 }) => {
-  
-  const LINE_HEIGHT = 24; // Fixed line height for calculations
-  const [currentLine, setCurrentLine] = useState<number | null>(null);
+  const LINE_HEIGHT = 24;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,24 +42,15 @@ const InputPanel: React.FC<InputPanelProps> = ({
     return code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
   };
 
-  // Handle cursor movement / clicks to determine current line
   const handleCursorActivity = (e: React.MouseEvent | React.KeyboardEvent | any) => {
-    if (mode !== AppMode.EXPLAINER && !onLineSelect) return;
+    if (mode !== AppMode.EXPLAINER || !onLineSelect) return;
     
-    // We can find the active line by checking selectionStart on the textarea
-    // The Editor component renders a textarea with class 'npm__react-simple-code-editor__textarea'
     const textarea = e.target as HTMLTextAreaElement;
     if (textarea.tagName === 'TEXTAREA') {
-        const cursorPosition = textarea.selectionStart;
-        const textUpToCursor = textarea.value.substring(0, cursorPosition);
-        const lineNumber = textUpToCursor.split('\n').length;
-        
-        if (lineNumber !== currentLine) {
-            setCurrentLine(lineNumber);
-            if (onLineSelect) {
-                onLineSelect(lineNumber);
-            }
-        }
+      const cursorPosition = textarea.selectionStart;
+      const textUpToCursor = textarea.value.substring(0, cursorPosition);
+      const lineNumber = textUpToCursor.split('\n').length;
+      onLineSelect(lineNumber);
     }
   };
 
@@ -86,57 +75,53 @@ const InputPanel: React.FC<InputPanelProps> = ({
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col p-4 gap-4 overflow-hidden">
         {mode === AppMode.EXPLAINER ? (
           <div className="flex-1 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800/50 focus-within:ring-2 focus-within:ring-brand-500 relative overflow-hidden flex flex-col transition-colors group">
-             
-             <div className="flex-1 overflow-auto custom-scrollbar relative">
-                
-                {/* Highlight Layer */}
-                <div className="absolute top-0 left-0 w-full pointer-events-none z-0" style={{ padding: '16px' }}>
-                    {highlightedLines.map((line) => (
-                        <div 
-                            key={line}
-                            className="w-full bg-brand-100/50 dark:bg-brand-900/30 border-l-2 border-brand-500 absolute left-0 transition-all duration-300"
-                            style={{
-                                top: (line - 1) * LINE_HEIGHT + 16, // +16 for padding
-                                height: LINE_HEIGHT,
-                                width: '100%'
-                            }}
-                        />
-                    ))}
-                </div>
-
-                <div 
-                    className="relative z-10 min-h-full"
-                    onClick={handleCursorActivity}
-                    onKeyUp={handleCursorActivity}
-                >
-                    <Editor
-                    value={inputValue}
-                    onValueChange={setInputValue}
-                    highlight={highlightCode}
-                    padding={16}
-                    className={`code-editor font-mono text-sm ${!isDarkMode ? 'text-slate-800' : 'text-slate-200'}`}
+            <div className="flex-1 overflow-auto custom-scrollbar relative">
+              <div className="absolute top-0 left-0 w-full pointer-events-none z-0" style={{ padding: '16px' }}>
+                {highlightedLines.map((line) => (
+                  <div 
+                    key={line}
+                    className="w-full bg-brand-100/50 dark:bg-brand-900/30 border-l-2 border-brand-500 absolute left-0 transition-all duration-300"
                     style={{
-                        fontFamily: '"JetBrains Mono", monospace',
-                        fontSize: 14,
-                        lineHeight: `${LINE_HEIGHT}px`,
-                        backgroundColor: 'transparent',
-                        minHeight: '100%',
+                      top: (line - 1) * LINE_HEIGHT + 16,
+                      height: LINE_HEIGHT,
+                      width: '100%'
                     }}
-                    textareaClassName="focus:outline-none"
-                    placeholder="// Paste your function or class here..."
-                    />
-                </div>
-                <style>{`
-                  .code-editor {
-                    min-width: 100%;
-                    display: inline-block !important; 
-                  }
-                  .code-editor textarea, .code-editor pre {
-                    white-space: pre !important;
-                    overflow: hidden !important; 
-                  }
-                `}</style>
-             </div>
+                  />
+                ))}
+              </div>
+              <div 
+                className="relative z-10 min-h-full"
+                onClick={handleCursorActivity}
+                onKeyUp={handleCursorActivity}
+              >
+                <Editor
+                  value={inputValue}
+                  onValueChange={setInputValue}
+                  highlight={highlightCode}
+                  padding={16}
+                  className={`code-editor font-mono text-sm ${!isDarkMode ? 'text-slate-800' : 'text-slate-200'}`}
+                  style={{
+                    fontFamily: '"JetBrains Mono", monospace',
+                    fontSize: 14,
+                    lineHeight: `${LINE_HEIGHT}px`,
+                    backgroundColor: 'transparent',
+                    minHeight: '100%',
+                  }}
+                  textareaClassName="focus:outline-none"
+                  placeholder="// Paste your function or class here..."
+                />
+              </div>
+              <style>{`
+                .code-editor {
+                  min-width: 100%;
+                  display: inline-block !important; 
+                }
+                .code-editor textarea, .code-editor pre {
+                  white-space: pre !important;
+                  overflow: hidden !important; 
+                }
+              `}</style>
+            </div>
           </div>
         ) : (
           <textarea

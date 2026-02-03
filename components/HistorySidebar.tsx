@@ -22,7 +22,6 @@ const HistorySidebar: React.FC<HistorySidebarProps> = ({
 
     return (
         <>
-            {/* Backdrop */}
             <div 
                 className={`fixed inset-0 bg-black/20 dark:bg-black/50 backdrop-blur-sm z-[60] transition-opacity duration-300 ${
                     isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
@@ -30,7 +29,6 @@ const HistorySidebar: React.FC<HistorySidebarProps> = ({
                 onClick={onClose}
             />
 
-            {/* Sidebar Panel */}
             <div 
                 className={`fixed top-0 left-0 h-full w-80 md:w-96 bg-white dark:bg-slate-900 shadow-2xl z-[70] transform transition-transform duration-300 ease-in-out flex flex-col border-r border-slate-200 dark:border-slate-800 ${
                     isOpen ? 'translate-x-0' : '-translate-x-full'

@@ -11,32 +11,23 @@ import { getHistory, addToHistory, clearHistory, deleteHistoryItem } from './uti
 
 function App() {
   const [mode, setMode] = useState<AppMode>(AppMode.EXPLAINER);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
-  
-  // Lifted state for input
-  const [inputValue, setInputValue] = useState<string>('');
-  
-  // Interactive State
+  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [inputValue, setInputValue] = useState('');
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [highlightedLines, setHighlightedLines] = useState<number[]>([]);
-
-  // History State
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
 
-  // Check for API Key on mount and Load History
   useEffect(() => {
     if (!process.env.API_KEY) {
-      setError("Critical: API_KEY is missing from environment. Please allow camera/mic or provide key via metadata if simulating.");
+      setError("Critical: API_KEY is missing from environment.");
     }
-
     (async () => {
       try {
-        const h = await getHistory();
-        setHistoryItems(h);
+        setHistoryItems(await getHistory());
       } catch (e) {
         console.error('Failed to load history', e);
       }
@@ -49,25 +40,21 @@ function App() {
 
     setError(null);
     setLoading(true);
-    // Reset interaction state
     setActiveNodeId(null);
     setHighlightedLines([]);
 
-    // 1. Check Cache
     const cached = getCachedResult(textToAnalyze, mode);
     if (cached) {
       setResult(cached);
       setLoading(false);
       try {
-        const updated = await addToHistory(textToAnalyze, mode, cached);
-        setHistoryItems(updated);
+        setHistoryItems(await addToHistory(textToAnalyze, mode, cached));
       } catch (e) {
         console.error('Failed to update history after cached result', e);
       }
       return;
     }
 
-    // 2. Call API
     try {
       const data = await generateContent(textToAnalyze, mode);
       
@@ -78,8 +65,7 @@ function App() {
         setResult(data);
         setCachedResult(textToAnalyze, mode, data);
         try {
-          const updated = await addToHistory(textToAnalyze, mode, data);
-          setHistoryItems(updated);
+          setHistoryItems(await addToHistory(textToAnalyze, mode, data));
         } catch (e) {
           console.error('Failed to add to history', e);
         }
@@ -110,7 +96,6 @@ function App() {
     }
   };
 
-  // --- History Handlers ---
   const handleRestoreHistory = (item: HistoryItem) => {
       setInputValue(item.input);
       setMode(item.mode);
@@ -121,24 +106,19 @@ function App() {
       setHighlightedLines([]);
   };
 
-    const handleClearHistory = async () => {
+  const handleClearHistory = async () => {
       await clearHistory();
       setHistoryItems([]);
-    };
+  };
 
-    const handleDeleteHistoryItem = async (id: string) => {
+  const handleDeleteHistoryItem = async (id: string) => {
       const updated = await deleteHistoryItem(id);
       setHistoryItems(updated);
-    };
+  };
 
-  // --- Interaction Handlers ---
-
-  // When a user clicks a flowchart node
   const handleNodeClick = (nodeId: string) => {
     setActiveNodeId(nodeId);
-    
-    // Find mapping
-    if (result && result.nodeMapping) {
+    if (result?.nodeMapping) {
         const mapping = result.nodeMapping.find(m => m.nodeId === nodeId);
         if (mapping && mapping.lines) {
             setHighlightedLines(mapping.lines);
@@ -148,12 +128,8 @@ function App() {
     }
   };
 
-  // When a user selects a line in the code editor
   const handleLineSelect = (lineNumber: number) => {
-    // Determine which node owns this line
-    if (result && result.nodeMapping) {
-        // Find the FIRST node that contains this line. 
-        // (A line might technically belong to multiple logic blocks, but we pick the first match)
+    if (result?.nodeMapping) {
         const mapping = result.nodeMapping.find(m => m.lines.includes(lineNumber));
         
         if (mapping) {
@@ -191,7 +167,6 @@ function App() {
           </div>
 
           <div className="flex items-center gap-4">
-             {/* Mode Switcher */}
             <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg border border-slate-200 dark:border-slate-700/50">
               <button
                 onClick={() => switchMode(AppMode.EXPLAINER)}
@@ -216,9 +191,7 @@ function App() {
             </div>
 
             <div className="h-6 w-px bg-slate-300 dark:bg-slate-700 mx-2" />
-
-            {/* History Toggle */}
-             <button
+            <button
               onClick={() => setIsHistoryOpen(true)}
               className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors relative"
               title="Recent History"
@@ -228,8 +201,6 @@ function App() {
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-brand-500 rounded-full ring-2 ring-white dark:ring-slate-900" />
               )}
             </button>
-
-            {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
               className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
@@ -240,10 +211,7 @@ function App() {
           </div>
         </header>
 
-        {/* Main Content Grid */}
         <main className="flex-1 grid grid-cols-1 md:grid-cols-12 h-auto md:h-[calc(100vh-64px)] overflow-visible md:overflow-hidden">
-          
-          {/* Panel 1: Input */}
           <div className="md:col-span-4 lg:col-span-3 h-[60vh] md:h-full overflow-hidden border-b border-slate-200 dark:border-slate-800 md:border-b-0">
             <InputPanel 
               mode={mode} 
@@ -256,8 +224,6 @@ function App() {
               onLineSelect={handleLineSelect}
             />
           </div>
-
-          {/* Panel 2: Text Analysis */}
           <div className="md:col-span-4 lg:col-span-4 h-[60vh] md:h-full overflow-hidden relative border-b border-slate-200 dark:border-slate-800 md:border-b-0">
             <ResultPanel 
               result={result} 
@@ -279,8 +245,6 @@ function App() {
               </div>
             )}
           </div>
-
-          {/* Panel 3: Visual Flowchart */}
           <div className="md:col-span-4 lg:col-span-5 h-[60vh] md:h-full overflow-hidden bg-slate-100 dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800">
             <Suspense fallback={
               <div className="flex items-center justify-center h-full">
@@ -297,7 +261,6 @@ function App() {
               />
             </Suspense>
           </div>
-
         </main>
       </div>
     </div>
