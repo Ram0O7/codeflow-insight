@@ -72,6 +72,24 @@ export interface ExecutionStep {
   operation?: string;
   duration: number;
   timestamp: number;
+  metrics?: {
+    comparisons: number;
+    swaps: number;
+    assignments: number;
+    functionCalls: number;
+    arrayAccesses: number;
+    memoryEstimate: number;
+  };
+}
+
+export interface PerformanceMetrics {
+  totalComparisons: number;
+  totalSwaps: number;
+  totalAssignments: number;
+  totalFunctionCalls: number;
+  totalArrayAccesses: number;
+  peakMemoryEstimate: number;
+  averageMemoryPerStep: number;
 }
 
 export interface ExecutionTrace {
@@ -81,12 +99,22 @@ export interface ExecutionTrace {
   steps: ExecutionStep[];
   totalSteps: number;
   totalOperations: number;
-  executedAt: timestamp;
+  executedAt: number;
   error?: string;
   executionTime: number;
+  metrics?: PerformanceMetrics;
+  breakpoints?: string[];
 }
 
 export type ExecutionSpeed = 0.5 | 1 | 1.5 | 2 | 3;
+
+export interface Breakpoint {
+  id: string;
+  type: 'line' | 'variable' | 'operation';
+  target: string | number;
+  condition?: (vars: Record<string, any>) => boolean;
+  enabled: boolean;
+}
 
 export interface SimulationState {
   isPlaying: boolean;
@@ -94,6 +122,9 @@ export interface SimulationState {
   executionSpeed: ExecutionSpeed;
   trace: ExecutionTrace | null;
   error: string | null;
+  breakpoints: Breakpoint[];
+  comparisonTraces: ExecutionTrace[];
+  selectedComparisonIndex: number | null;
 }
 
 export interface InputSuggestion {

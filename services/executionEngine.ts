@@ -1,4 +1,4 @@
-import { ExecutionTrace, ExecutionStep, NodeMapping } from '../types';
+import { ExecutionTrace, ExecutionStep, NodeMapping, PerformanceMetrics } from '../types';
 
 interface InstrumentationContext {
   steps: ExecutionStep[];
@@ -6,6 +6,14 @@ interface InstrumentationContext {
   startTime: number;
   variables: Record<string, any>;
   nodeMapping: NodeMapping[];
+  metrics: {
+    comparisons: number;
+    swaps: number;
+    assignments: number;
+    functionCalls: number;
+    arrayAccesses: number;
+    memoryEstimate: number;
+  };
 }
 
 export const createExecutionTrace = async (
@@ -27,6 +35,7 @@ export const createExecutionTrace = async (
         totalOperations: 0,
         executedAt: Date.now(),
         executionTime: 0,
+        metrics: undefined,
       };
 
       const context: InstrumentationContext = {
@@ -35,6 +44,14 @@ export const createExecutionTrace = async (
         startTime,
         variables: {},
         nodeMapping,
+        metrics: {
+          comparisons: 0,
+          swaps: 0,
+          assignments: 0,
+          functionCalls: 0,
+          arrayAccesses: 0,
+          memoryEstimate: 0,
+        },
       };
 
       // Execute with instrumentation
@@ -44,6 +61,9 @@ export const createExecutionTrace = async (
       trace.totalSteps = context.steps.length;
       trace.totalOperations = countOperations(context.steps);
       trace.executionTime = performance.now() - startTime;
+      
+      // Calculate aggregate metrics
+      trace.metrics = calculateMetrics(context.steps);
 
       resolve(trace);
     } catch (error) {
@@ -236,3 +256,68 @@ export const stepForward = (trace: ExecutionTrace, currentStep: number): number 
 export const jumpToStep = (trace: ExecutionTrace, step: number): number => {
   return Math.max(0, Math.min(trace.totalSteps - 1, step));
 };
+
+function calculateMetrics(steps: ExecutionStep[]): PerformanceMetrics {
+  let totalComparisons = 0;
+  let totalSwaps = 0;
+  let totalAssignments = 0;
+  let totalFunctionCalls = 0;
+  let totalArrayAccesses = 0;
+  let peakMemory = 0;
+  let memorySum = 0;
+
+  steps.forEach((step) => {
+    if (step.metrics) {
+      totalComparisons += step.metrics.comparisons;
+      totalSwaps += step.metrics.swaps;
+      totalAssignments += step.metrics.assignments;
+      totalFunctionCalls += step.metrics.functionCalls;
+      totalArrayAccesses += step.metrics.arrayAccesses;
+      peakMemory = Math.max(peakMemory, step.metrics.memoryEstimate);
+      memorySum += step.metrics.memoryEstimate;
+    }
+  });
+
+  return {
+    totalComparisons,
+    totalSwaps,
+    totalAssignments,
+    totalFunctionCalls,
+    totalArrayAccesses,
+    peakMemoryEstimate: peakMemory,
+    averageMemoryPerStep: steps.length > 0 ? memorySum / steps.length : 0,
+  };
+}
+
+export function estimateMemoryUsage(variables: Record<string, any>): number {
+  let bytes = 0;
+
+  const sizeOf = (obj: any): number => {
+    if (obj === null || obj === undefined) return 8;
+    if (typeof obj === 'string') return obj.length * 2 + 16;
+    if (typeof obj === 'number') return 8;
+    if (typeof obj === 'boolean') return 4;
+    if (typeof obj === 'object') {
+      if (Array.isArray(obj)) {
+        return 24 + obj.reduce((sum, item) => sum + sizeOf(item), 0);
+      }
+      // Object
+      return (
+        24 +
+        Object.entries(obj).reduce(
+          (sum, [key, value]) => sum + sizeOf(key) + sizeOf(value),
+          0
+        )
+      );
+    }
+    return 0;
+  };
+
+  Object.values(variables).forEach((value) => {
+    bytes += sizeOf(value);
+  });
+
+  return Math.min(bytes, 1024 * 1024); // Cap at 1MB estimate
+}
+
+export type { PerformanceMetrics };

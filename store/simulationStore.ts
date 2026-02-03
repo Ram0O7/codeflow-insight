@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ExecutionTrace, ExecutionSpeed, SimulationState } from '../types';
+import { ExecutionTrace, ExecutionSpeed, SimulationState, Breakpoint } from '../types';
 import {
   stepBackward,
   stepForward,
@@ -27,6 +27,18 @@ interface SimulationStore extends SimulationState {
     nodeMapping?: any[]
   ) => Promise<void>;
 
+  // Comparison mode
+  addComparisonTrace: (trace: ExecutionTrace) => void;
+  removeComparisonTrace: (index: number) => void;
+  selectComparisonTrace: (index: number | null) => void;
+  clearComparisons: () => void;
+
+  // Breakpoints
+  addBreakpoint: (breakpoint: Breakpoint) => void;
+  removeBreakpoint: (id: string) => void;
+  toggleBreakpoint: (id: string) => void;
+  clearBreakpoints: () => void;
+
   // Reset
   reset: () => void;
 }
@@ -37,6 +49,9 @@ const initialState: SimulationState = {
   executionSpeed: 1,
   trace: null,
   error: null,
+  breakpoints: [],
+  comparisonTraces: [],
+  selectedComparisonIndex: null,
 };
 
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
@@ -115,6 +130,53 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         trace: null,
       });
     }
+  },
+
+  addComparisonTrace: (trace: ExecutionTrace) => {
+    set((state) => ({
+      comparisonTraces: [...state.comparisonTraces, trace],
+    }));
+  },
+
+  removeComparisonTrace: (index: number) => {
+    set((state) => ({
+      comparisonTraces: state.comparisonTraces.filter((_, i) => i !== index),
+      selectedComparisonIndex: state.selectedComparisonIndex === index 
+        ? null 
+        : state.selectedComparisonIndex,
+    }));
+  },
+
+  selectComparisonTrace: (index: number | null) => {
+    set({ selectedComparisonIndex: index });
+  },
+
+  clearComparisons: () => {
+    set({ comparisonTraces: [], selectedComparisonIndex: null });
+  },
+
+  addBreakpoint: (breakpoint: Breakpoint) => {
+    set((state) => ({
+      breakpoints: [...state.breakpoints, breakpoint],
+    }));
+  },
+
+  removeBreakpoint: (id: string) => {
+    set((state) => ({
+      breakpoints: state.breakpoints.filter((bp) => bp.id !== id),
+    }));
+  },
+
+  toggleBreakpoint: (id: string) => {
+    set((state) => ({
+      breakpoints: state.breakpoints.map((bp) =>
+        bp.id === id ? { ...bp, enabled: !bp.enabled } : bp
+      ),
+    }));
+  },
+
+  clearBreakpoints: () => {
+    set({ breakpoints: [] });
   },
 
   reset: () => {
