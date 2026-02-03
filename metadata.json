@@ -1,0 +1,5 @@
+{
+  "name": "CodeFlow Insight",
+  "description": "An AI-powered architectural tool that transforms code and prompts into interactive flowcharts, pseudocode, and detailed natural language explanations.",
+  "requestFramePermissions": []
+}
