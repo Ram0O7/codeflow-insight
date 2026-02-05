@@ -253,7 +253,9 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
           </div>
 
           {/* State Inspector - 4 cols - NEW Phase 1.2 Panel */}
-          <StateInspector isDarkMode={isDarkMode} />
+          <div className={`col-span-4 overflow-hidden border-l ${isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50'}`}>
+            <StateInspector isDarkMode={isDarkMode} />
+          </div>
         </div>
       )}
 
