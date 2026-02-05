@@ -203,14 +203,14 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
 
   return (
     <div className="h-full w-full bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden relative group transition-colors">
-      {/* Simulation Mode Layout */}
+      {/* Simulation Mode Layout - Show when trace exists */}
       {showSimulation && trace && (
         <div className="grid grid-cols-12 h-full gap-0 overflow-hidden">
           {/* Main Flowchart - 8 cols */}
-          <div className="col-span-8 flex flex-col overflow-hidden border-r border-slate-200 dark:border-slate-800">
+          <div className="col-span-8 flex flex-col overflow-hidden border-r border-slate-200 dark:border-slate-800 relative">
             <SimulationControls disabled={loading} />
             
-            <div className="flex-1 w-full overflow-hidden">
+            <div className="flex-1 w-full overflow-hidden relative">
               <TransformWrapper
                 initialScale={1}
                 minScale={0.1}
@@ -252,13 +252,65 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
             />
           </div>
 
-          {/* State Inspector - 4 cols */}
+          {/* State Inspector - 4 cols - NEW Phase 1.2 Panel */}
           <StateInspector isDarkMode={isDarkMode} />
         </div>
       )}
 
+      {/* Before Simulation - Show InputSelector and flowchart side by side */}
+      {showSimulation && !trace && (
+        <div className="grid grid-cols-12 h-full gap-0 overflow-hidden">
+          {/* Flowchart - 8 cols */}
+          <div className="col-span-8 flex flex-col overflow-hidden border-r border-slate-200 dark:border-slate-800 relative">
+            <div className="flex-1 w-full overflow-hidden relative">
+              <TransformWrapper
+                initialScale={1}
+                minScale={0.1}
+                maxScale={8}
+                centerOnInit={true}
+                wheel={{ step: 0.1 }}
+                limitToBounds={false}
+                panning={{ velocityDisabled: true }}
+              >
+                {({ zoomIn, zoomOut, resetTransform }) => (
+                  <>
+                    <div className="absolute bottom-4 right-4 z-10 flex gap-2">
+                      <button onClick={() => zoomIn()} className={buttonClass}><ZoomIn size={20} /></button>
+                      <button onClick={() => zoomOut()} className={buttonClass}><ZoomOut size={20} /></button>
+                      <button onClick={() => resetTransform()} className={buttonClass}><RotateCcw size={20} /></button>
+                    </div>
+
+                    <TransformComponent 
+                      wrapperClass="w-full h-full !bg-transparent" 
+                      contentClass="w-full h-full min-h-full min-w-full flex items-center justify-center pointer-events-auto"
+                    >
+                      <div 
+                        ref={containerRef}
+                        className="w-full h-full flex items-center justify-center"
+                        dangerouslySetInnerHTML={{ __html: svgContent }}
+                      />
+                    </TransformComponent>
+                  </>
+                )}
+              </TransformWrapper>
+            </div>
+          </div>
+
+          {/* InputSelector - 4 cols - READY TO TEST */}
+          <div className={`col-span-4 overflow-hidden border-l ${isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50'}`}>
+            <InputSelector 
+              code={code}
+              codeVariations={codeVariations}
+              edgeCases={edgeCases}
+              nodeMapping={nodeMapping}
+              isDarkMode={isDarkMode}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Standard Flowchart Mode (No Simulation) */}
-      {!showSimulation || !trace && (
+      {!showSimulation && (
         <>
           <div className="absolute top-4 right-4 z-10 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
             <button 
@@ -270,7 +322,7 @@ const FlowchartPanel: React.FC<FlowchartPanelProps> = ({
             </button>
           </div>
 
-          <div className="flex-1 w-full h-full overflow-hidden">
+          <div className="flex-1 w-full h-full overflow-hidden relative">
             <TransformWrapper
               initialScale={1}
               minScale={0.1}

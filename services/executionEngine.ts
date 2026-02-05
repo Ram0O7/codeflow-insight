@@ -115,26 +115,35 @@ function executeInstrumented(
   };
 
   // Create instrumented function signature matching the input
+  // Wrap the user code to capture its return value
   let funcCode = `
     return function(${getInputParamName(input)}) {
       const __startTime = performance.now();
       let __opCount = 0;
+      let __result;
       
-      ${code}
+      try {
+        ${code}
+      } catch(e) {
+        throw e;
+      }
       
       return __result;
     }
   `;
 
   try {
+    console.log('[ExecutionEngine] Creating function with code:', code.substring(0, 100));
     const func = new Function(funcCode).call(globalContext);
     recordStep(context, 'function_call_start', { input });
 
     const result = func(input);
+    console.log('[ExecutionEngine] Function executed, result:', result);
 
     recordStep(context, 'function_call_end', { result });
     context.variables.__result = result;
   } catch (error) {
+    console.error('[ExecutionEngine] Execution error:', error);
     recordStep(
       context,
       'error',

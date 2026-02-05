@@ -69,16 +69,19 @@ const InputSelector: React.FC<InputSelectorProps> = ({
   const handleRunSimulation = async () => {
     try {
       setInputError(null);
-      const input = customInput ? parseCustomInput() : selectedInput;
+      const input = customInput.trim() ? parseCustomInput() : selectedInput;
 
-      if (input === undefined) {
+      // Allow falsy values like 0, false, "", but not undefined/null when nothing selected
+      if (input === undefined && selectedInput === null && !customInput.trim()) {
         setInputError('Please select or enter a valid input');
         return;
       }
 
+      console.log('Running simulation with input:', input, 'code:', code.substring(0, 50));
       onSimulationStart?.();
       await generateTrace(code, input, nodeMapping);
     } catch (error) {
+      console.error('Simulation error:', error);
       setInputError(
         error instanceof Error ? error.message : 'Failed to run simulation'
       );

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { Activity, Layers, Zap, Moon, Sun, History as HistoryIcon } from 'lucide-react';
+import { Activity, Play, Layers, Zap, Moon, Sun, History as HistoryIcon, Code2, ChevronDown } from 'lucide-react';
 import InputPanel from './components/InputPanel';
 import ResultPanel from './components/ResultPanel';
 const FlowchartPanel = lazy(() => import('./components/FlowchartPanel'));
@@ -8,6 +8,7 @@ import { AppMode, AnalysisResult, HistoryItem } from './types';
 import { generateContent } from './services/geminiService';
 import { getCachedResult, setCachedResult } from './utils/cache';
 import { getHistory, addToHistory, clearHistory, deleteHistoryItem } from './utils/history';
+import { useSimulationStore } from './store/simulationStore';
 
 function App() {
   const [mode, setMode] = useState<AppMode>(AppMode.EXPLAINER);
@@ -20,6 +21,10 @@ function App() {
   const [highlightedLines, setHighlightedLines] = useState<number[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [showSimulation, setShowSimulation] = useState(false);
+  const [isInputExpanded, setIsInputExpanded] = useState(true);
+
+  const { trace } = useSimulationStore();
 
   useEffect(() => {
     if (!process.env.API_KEY) {
@@ -47,6 +52,7 @@ function App() {
     if (cached) {
       setResult(cached);
       setLoading(false);
+      setShowSimulation(false);
       try {
         setHistoryItems(await addToHistory(textToAnalyze, mode, cached));
       } catch (e) {
@@ -61,9 +67,11 @@ function App() {
       if (!data.valid) {
         setError(data.error || "Invalid request");
         setResult(null);
+        setShowSimulation(false);
       } else {
         setResult(data);
         setCachedResult(textToAnalyze, mode, data);
+        setShowSimulation(false);
         try {
           setHistoryItems(await addToHistory(textToAnalyze, mode, data));
         } catch (e) {
@@ -73,6 +81,7 @@ function App() {
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");
       setResult(null);
+      setShowSimulation(false);
     } finally {
       setLoading(false);
     }
@@ -93,6 +102,7 @@ function App() {
       setResult(null);
       setActiveNodeId(null);
       setHighlightedLines([]);
+      setShowSimulation(false);
     }
   };
 
@@ -104,6 +114,7 @@ function App() {
       setError(null);
       setActiveNodeId(null);
       setHighlightedLines([]);
+      setShowSimulation(false);
   };
 
   const handleClearHistory = async () => {
@@ -134,7 +145,7 @@ function App() {
         
         if (mapping) {
             setActiveNodeId(mapping.nodeId);
-            setHighlightedLines(mapping.lines); // Optional: Highlight the whole block belonging to the node
+            setHighlightedLines(mapping.lines);
         } else {
             setActiveNodeId(null);
             setHighlightedLines([]);
@@ -211,61 +222,133 @@ function App() {
           </div>
         </header>
 
-        <main className="flex-1 grid grid-cols-1 md:grid-cols-12 h-auto md:h-[calc(100vh-64px)] overflow-visible md:overflow-hidden">
-          <div className="md:col-span-4 lg:col-span-3 h-[60vh] md:h-full overflow-hidden border-b border-slate-200 dark:border-slate-800 md:border-b-0">
-            <InputPanel 
-              mode={mode} 
-              inputValue={inputValue}
-              setInputValue={setInputValue}
-              onAnalyze={() => handleAnalyze()} 
-              isLoading={loading}
-              isDarkMode={isDarkMode}
-              highlightedLines={highlightedLines}
-              onLineSelect={handleLineSelect}
-            />
-          </div>
-          <div className="md:col-span-4 lg:col-span-4 h-[60vh] md:h-full overflow-hidden relative border-b border-slate-200 dark:border-slate-800 md:border-b-0">
-            <ResultPanel 
-              result={result} 
-              loading={loading} 
-              onAnalyzeVariation={handleAnalyzeVariation}
-            />
-            {error && (
-              <div className="absolute inset-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm z-50 flex items-center justify-center p-8">
-                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-500/50 p-6 rounded-xl max-w-md text-center">
-                  <h3 className="text-red-600 dark:text-red-400 font-bold mb-2">Error</h3>
-                  <p className="text-red-800 dark:text-red-200 text-sm">{error}</p>
-                  <button 
-                    onClick={() => setError(null)}
-                    className="mt-4 px-4 py-2 bg-red-100 dark:bg-red-500/10 hover:bg-red-200 dark:hover:bg-red-500/20 text-red-700 dark:text-red-300 rounded-lg text-sm transition-colors"
-                  >
-                    Dismiss
-                  </button>
+        <main className="flex-1 flex flex-col h-auto md:h-[calc(100vh-64px)] overflow-visible md:overflow-hidden">
+          {!showSimulation ? (
+            /* Analysis Mode - Static Results */
+            <div className="grid grid-cols-1 md:grid-cols-12 h-full gap-0 overflow-visible md:overflow-hidden">
+              
+              {/* Input Section - Collapsible */}
+              <div className={`md:col-span-3 lg:col-span-2 h-auto md:h-full overflow-hidden transition-all border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 ${
+                isInputExpanded ? 'md:flex' : 'hidden'
+              } flex-col`}>
+                <button
+                  onClick={() => setIsInputExpanded(!isInputExpanded)}
+                  className="md:hidden p-4 flex items-center justify-between bg-slate-100 dark:bg-slate-800/50"
+                >
+                  <span className="font-semibold text-slate-900 dark:text-white">Code Input</span>
+                  <ChevronDown size={18} className={`transition-transform ${isInputExpanded ? 'rotate-180' : ''}`} />
+                </button>
+                <div className="flex-1 overflow-hidden">
+                  <InputPanel 
+                    mode={mode} 
+                    inputValue={inputValue}
+                    setInputValue={setInputValue}
+                    onAnalyze={() => handleAnalyze()} 
+                    isLoading={loading}
+                    isDarkMode={isDarkMode}
+                    highlightedLines={highlightedLines}
+                    onLineSelect={handleLineSelect}
+                  />
                 </div>
               </div>
-            )}
-          </div>
-          <div className="md:col-span-4 lg:col-span-5 h-[60vh] md:h-full overflow-hidden bg-slate-100 dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800">
-            <Suspense fallback={
-              <div className="flex items-center justify-center h-full">
-                <div className="text-sm text-slate-400">Loading diagram...</div>
+
+              {/* Results Section */}
+              <div className="md:col-span-5 lg:col-span-6 h-auto md:h-full overflow-hidden border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800">
+                {error && (
+                  <div className="h-full flex items-center justify-center p-8 bg-white dark:bg-slate-900">
+                    <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-500/50 p-6 rounded-xl max-w-md text-center">
+                      <h3 className="text-red-600 dark:text-red-400 font-bold mb-2">Error</h3>
+                      <p className="text-red-800 dark:text-red-200 text-sm">{error}</p>
+                      <button 
+                        onClick={() => setError(null)}
+                        className="mt-4 px-4 py-2 bg-red-100 dark:bg-red-500/10 hover:bg-red-200 dark:hover:bg-red-500/20 text-red-700 dark:text-red-300 rounded-lg text-sm transition-colors"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {!error && (
+                  <ResultPanel 
+                    result={result} 
+                    loading={loading} 
+                    onAnalyzeVariation={handleAnalyzeVariation}
+                  />
+                )}
               </div>
-            }>
-              <FlowchartPanel 
-                chartDefinition={result?.mermaid || ''} 
-                loading={loading}
-                isDarkMode={isDarkMode}
-                activeNodeId={activeNodeId}
-                onNodeClick={handleNodeClick}
-                downloadName={`${mode}_analysis`}
-                code={result?.codeVariations[0]?.code || ''}
-                codeVariations={result?.codeVariations || []}
-                edgeCases={result?.healthCheck?.edgeCases || []}
-                nodeMapping={result?.nodeMapping || []}
-                showSimulation={true}
-              />
-            </Suspense>
-          </div>
+
+              {/* Flowchart Section - With Simulation CTA */}
+              <div className="md:col-span-4 lg:col-span-4 h-auto md:h-full overflow-hidden bg-slate-100 dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 flex flex-col">
+                {result && (
+                  <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 backdrop-blur flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Flowchart</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">Interactive debugging available</p>
+                    </div>
+                    <button
+                      onClick={() => setShowSimulation(true)}
+                      className="flex items-center gap-2 px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-sm font-semibold transition-colors shadow-lg shadow-brand-900/20"
+                    >
+                      <Play size={16} fill="currentColor" />
+                      Run Simulation
+                    </button>
+                  </div>
+                )}
+                <div className="flex-1 overflow-hidden">
+                  <Suspense fallback={
+                    <div className="flex items-center justify-center h-full">
+                      <div className="text-sm text-slate-400">Loading diagram...</div>
+                    </div>
+                  }>
+                    <FlowchartPanel 
+                      chartDefinition={result?.mermaid || ''} 
+                      loading={loading}
+                      isDarkMode={isDarkMode}
+                      activeNodeId={activeNodeId}
+                      onNodeClick={handleNodeClick}
+                      downloadName={`${mode}_analysis`}
+                      code={result?.codeVariations[0]?.code || ''}
+                      codeVariations={result?.codeVariations || []}
+                      edgeCases={result?.healthCheck?.edgeCases || []}
+                      nodeMapping={result?.nodeMapping || []}
+                      showSimulation={false}
+                    />
+                  </Suspense>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Simulation Mode - Interactive Debugging */
+            <div className="flex-1 overflow-hidden">
+              <Suspense fallback={
+                <div className="flex items-center justify-center h-full">
+                  <div className="text-sm text-slate-400">Loading simulation...</div>
+                </div>
+              }>
+                <FlowchartPanel 
+                  chartDefinition={result?.mermaid || ''} 
+                  loading={loading}
+                  isDarkMode={isDarkMode}
+                  activeNodeId={activeNodeId}
+                  onNodeClick={handleNodeClick}
+                  downloadName={`${mode}_simulation`}
+                  code={result?.codeVariations[0]?.code || ''}
+                  codeVariations={result?.codeVariations || []}
+                  edgeCases={result?.healthCheck?.edgeCases || []}
+                  nodeMapping={result?.nodeMapping || []}
+                  showSimulation={true}
+                />
+              </Suspense>
+              
+              {/* Back to Analysis Button */}
+              <button
+                onClick={() => setShowSimulation(false)}
+                className="fixed bottom-6 left-6 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-lg"
+              >
+                ← Back to Analysis
+              </button>
+            </div>
+          )}
         </main>
       </div>
     </div>
